@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
 
     private readonly AppSettings _settings;
     private readonly string? _startPath;
+    private readonly string? _settingsPath;
     private ExifToolService? _exif;
     private int _busyCount;
     private readonly StringBuilder _log = new();
@@ -27,16 +28,24 @@ public sealed partial class MainWindow : Window
     {
     }
 
-    public MainWindow(string? startPath)
+    public MainWindow(string? startPath) : this(startPath, null)
+    {
+    }
+
+    /// <param name="startPath">A folder, or a file to select in its folder.</param>
+    /// <param name="settingsPath">Another settings file than the user's (tests).</param>
+    internal MainWindow(string? startPath, string? settingsPath)
     {
         _startPath = startPath;
-        _settings = AppSettings.Load();
+        _settingsPath = settingsPath;
+        _settings = AppSettings.Load(settingsPath);
         App.ApplyTheme(_settings.Theme);
         InitializeComponent();
         Icon = AppIcon;
         RestoreWindowState();
 
         Map.MapClicked += OnMapClicked;
+        SetUpDragDrop();
         Opened += OnOpened;
         Closing += OnClosing;
         // SIGTERM / logoff: stop the exiftool child processes even when the window never closes
@@ -58,11 +67,9 @@ public sealed partial class MainWindow : Window
         await StartExifToolAsync();
         _ = AutoCheckUpdatesAsync();
 
-        string? folder = _startPath ?? _settings.LastFolder;
-        if (folder != null && File.Exists(folder))
-            folder = Path.GetDirectoryName(Path.GetFullPath(folder));
-        if (folder != null && Directory.Exists(folder))
-            await OpenFolderAsync(folder);
+        string? start = _startPath ?? _settings.LastFolder;
+        if (Path.Exists(start))
+            await OpenPathsAsync([start]);
     }
 
     private async Task StartExifToolAsync()
@@ -172,7 +179,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            _settings.Save();
+            _settings.Save(_settingsPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -29,6 +29,8 @@ To build all of these yourself, run `./build-release.ps1` (Windows with Inno Set
 
 - **Browse**: folder tree, path box, recent folders, optional subfolders, name filter. Details view with
   configurable tag columns, or a thumbnail view (EXIF orientation applied; RAW/HEIC use the embedded preview).
+  Columns sort by meaning: 1/250 before 1/60, 9 mm before 10 mm, IMG_2 before IMG_10.
+- **Drag and drop**: drop a folder on the window to open it, or files to open their folder with those files selected.
 - **Preview** of the selected file (JPEG/PNG/WebP decoded directly, RAW/HEIC/TIFF via exiftool's embedded JPEGs).
 - **Metadata tab**: every tag grouped by family 0/1 (EXIF / IFD0, XMP / XMP-dc, MakerNotes …), with filter and
   group selector. You can edit or delete a single tag across all selected files. Right-click a tag to copy it, or
@@ -89,7 +91,7 @@ reported errors, 2 bad usage, 3 exiftool not found. `taoexif-cli help <command>`
 
 ## ExifTool
 
-TaoExif ships with ExifTool (currently 13.63) in an `exiftool` folder next to the app, so it works without
+TaoExif ships with ExifTool (currently 13.71) in an `exiftool` folder next to the app, so it works without
 anything else installed:
 
 - **Windows**: the official Windows package (`exiftool.exe` with its own Perl).
@@ -99,7 +101,7 @@ anything else installed:
 
 The order it uses: the path set in **Edit → Settings**, then an exiftool installed on the system (PATH, Program
 Files, Homebrew, /usr/bin …), then the bundled copy. The status bar shows which one is in use, e.g.
-"exiftool 13.63 (bundled)".
+"exiftool 13.71 (bundled)".
 
 The bundle is downloaded by `tools/fetch-exiftool.ps1`, which checks each file against exiftool.org's SHA-256 list.
 The build runs it automatically when `third_party/exiftool` is missing. To update to a newer ExifTool, run

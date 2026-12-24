@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Interactivity;
@@ -150,7 +151,7 @@ public sealed partial class MainWindow
     private async void OnRefresh(object? sender, RoutedEventArgs e)
     {
         if (_currentFolder != null)
-            await OpenFolderAsync(_currentFolder, keepSelection: true);
+            await OpenFolderAsync(_currentFolder, select: SelectedPaths);
     }
 
     private async void OnPathKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
@@ -213,10 +214,10 @@ public sealed partial class MainWindow
         BuildRecentMenu();
     }
 
-    private async Task OpenFolderAsync(string folder, bool reveal = true, bool keepSelection = false)
+    private async Task OpenFolderAsync(string folder, bool reveal = true, IReadOnlyCollection<string>? select = null)
     {
         folder = Path.GetFullPath(folder);
-        var keep = keepSelection ? _selected.Select(f => f.FullPath).ToHashSet(ExifToolService.PathComparer) : null;
+        var keep = select?.ToHashSet(ExifToolService.PathComparer);
 
         await (_folderCts?.CancelAsync() ?? Task.CompletedTask);
         await (_thumbCts?.CancelAsync() ?? Task.CompletedTask);
@@ -281,7 +282,7 @@ public sealed partial class MainWindow
                 .Where(f => !f.Name.EndsWith("_original", StringComparison.OrdinalIgnoreCase))
                 .Take(20000)
                 .ToList();
-            list.Sort((a, b) => string.Compare(a.FullName, b.FullName, StringComparison.CurrentCultureIgnoreCase));
+            list.Sort((a, b) => TagValueComparer.CompareNatural(a.FullName, b.FullName));
             return list;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -322,6 +323,7 @@ public sealed partial class MainWindow
 
     private void BuildColumns()
     {
+        FileGrid.Columns[0].CustomSortComparer = new FileItemComparer(FileItemComparer.NameColumn);
         while (FileGrid.Columns.Count > FixedFileColumns)
             FileGrid.Columns.RemoveAt(FixedFileColumns);
         for (int i = 0; i < _settings.Columns.Count; i++)
@@ -332,8 +334,30 @@ public sealed partial class MainWindow
                 Header = c.Header,
                 Binding = new Binding($"Values[{i}]"),
                 Width = new DataGridLength(Math.Clamp(c.Width, 40, 600)),
-                SortMemberPath = $"Values[{i}]",
+                CustomSortComparer = new FileItemComparer(i),
             });
+        }
+    }
+
+    /// <summary>
+    /// Sorts the list again when it is ordered by a tag column: the values arrive after the rows do. Keeps the selection.
+    /// </summary>
+    private void ResortByTagColumn()
+    {
+        if (FileGrid.CollectionView is not { } view
+            || !view.SortDescriptions.OfType<DataGridComparerSortDescription>().Any(s => s.SourceComparer is FileItemComparer { IsTagColumn: true }))
+            return;
+        _syncingSelection = true;
+        try
+        {
+            view.Refresh();
+            FileGrid.SelectedItems.Clear();
+            foreach (var item in _selected.Where(_files.Contains))
+                FileGrid.SelectedItems.Add(item);
+        }
+        finally
+        {
+            _syncingSelection = false;
         }
     }
 
@@ -368,6 +392,7 @@ public sealed partial class MainWindow
                     ApplyDetails(item, columns, values, numeric);
                 SetStatus($"Read {Math.Min(start + chunk.Count, files.Count)} of {files.Count}…");
             }
+            ResortByTagColumn();
             SetStatus($"{_allFiles.Count} file(s) in {_currentFolder}");
             UpdateMapMarkers();
         }
